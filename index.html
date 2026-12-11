@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TripSphere – Explore Places. Share Stories. Connect Travelers.</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
+<style>
+:root{--navy:#102A43;--ocean:#247BA0;--sun:#F28C45;--bg:#F7F9FC;--card:#fff;--ink:#102A43}
+[data-bs-theme=dark]{--bg:#0b1a29;--card:#142f47;--ink:#eaf1f8}
+body{font-family:Manrope,sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2,h3,h4,.brand{font-family:Fraunces,serif;font-weight:800}
+.navbar{background:var(--navy)!important}.navbar .nav-link{color:#cfe0ee;font-weight:600}.navbar .nav-link.active,.navbar .nav-link:hover{color:var(--sun)}
+.brand{color:#fff;font-size:1.5rem;text-decoration:none}.brand i{color:var(--sun)}
+.hero{min-height:480px;border-radius:0 0 36px 36px;color:#fff;display:flex;align-items:center;background:linear-gradient(120deg,#102A43e6,#247BA099),url(https://picsum.photos/seed/mountainlake/1600/900) center/cover}
+.hero h1{font-size:clamp(2.2rem,6vw,4.2rem)}
+.cardx{background:var(--card);border:0;border-radius:20px;box-shadow:0 6px 24px #102a4314;overflow:hidden;transition:transform .2s}
+.cardx:hover{transform:translateY(-4px)}.cardx img.cover{height:190px;width:100%;object-fit:cover}
+.btn-sun{background:var(--sun);color:#fff;font-weight:700;border-radius:50px;border:0}.btn-sun:hover{background:#d97a36;color:#fff}
+.btn-ocean{background:var(--ocean);color:#fff;border-radius:50px;border:0}.btn-ocean:hover{background:#1c6584;color:#fff}
+.chip{display:inline-block;background:#247BA01f;color:var(--ocean);border-radius:50px;padding:2px 12px;font-size:.78rem;font-weight:700;margin:2px}
+.av{width:38px;height:38px;border-radius:50%;background:var(--ocean);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
+#map{height:460px;border-radius:20px}.like{cursor:pointer}.liked{color:#e63946}
+.badge-x{background:var(--sun);color:#fff;border-radius:50px;padding:4px 14px;font-weight:700;margin:3px;display:inline-block}
+.dest.vis{outline:3px solid var(--sun)}
+.reply{margin-left:28px;border-left:3px solid var(--ocean);padding-left:10px}
+.empty{text-align:center;padding:48px;opacity:.7}
+</style></head><body>
+<nav class="navbar navbar-expand-lg sticky-top"><div class="container">
+<a class="brand" href="#" onclick="go('home');return false"><i class="bi bi-globe-asia-australia"></i> TripSphere</a>
+<button class="navbar-toggler bg-light" data-bs-toggle="collapse" data-bs-target="#nv"><span class="navbar-toggler-icon"></span></button>
+<div class="collapse navbar-collapse" id="nv"><ul class="navbar-nav me-auto" id="links"></ul>
+<div class="d-flex gap-2 align-items-center" id="navr"></div></div></div></nav>
+<main id="app"></main>
+<footer class="text-center py-4 small opacity-75">TripSphere · Explore Places. Share Stories. Connect Travelers.</footer>
+<div class="modal fade" id="m"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content" style="border-radius:20px"><div class="modal-header"><h5 class="modal-title" id="mt"></h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body" id="mb"></div></div></div></div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ===== DATA LAYER ===== */
+const KEY='tripsphere_v1',DEST=[
+{id:1,n:'Manali',c:'Hill stations',lat:32.24,lng:77.19},{id:2,n:'Ooty',c:'Hill stations',lat:11.41,lng:76.69},
+{id:3,n:'Goa',c:'Beaches',lat:15.5,lng:73.83},{id:4,n:'Andaman',c:'Beaches',lat:11.62,lng:92.73},
+{id:5,n:'Jaipur',c:'Historical places',lat:26.91,lng:75.79},{id:6,n:'Hampi',c:'Historical places',lat:15.34,lng:76.46},
+{id:7,n:'Rishikesh',c:'Adventure',lat:30.09,lng:78.27},{id:8,n:'Ladakh',c:'Adventure',lat:34.15,lng:77.58},
+{id:9,n:'Munnar',c:'Nature',lat:10.09,lng:77.06},{id:10,n:'Kerala Backwaters',c:'Nature',lat:9.5,lng:76.34},
+{id:11,n:'Paris',c:'Historical places',lat:48.86,lng:2.35},{id:12,n:'Bali',c:'Beaches',lat:-8.4,lng:115.19}];
+const CATS=['Hill stations','Beaches','Historical places','Adventure','Nature'];
+const COMM=[['Solo Travelers','bi-person'],['Adventure Travelers','bi-compass'],['Bike Travelers','bi-bicycle'],['Budget Travelers','bi-wallet2'],['Luxury Travelers','bi-gem'],['Family Travelers','bi-people'],['Backpackers','bi-backpack'],['Photography Travelers','bi-camera']];
+const img=s=>`https://picsum.photos/seed/${encodeURIComponent(s)}/600/400`;
+const now=()=>Date.now(),uid=()=>Math.random().toString(36).slice(2,9);
+function seed(){const U=[{id:'u1',name:'Asha Rao',email:'asha@demo.com',pw:'demo123',bio:'Solo traveller & mountain lover.',role:'user',following:['u2']},
+{id:'u2',name:'Ravi Kumar',email:'ravi@demo.com',pw:'demo123',bio:'Bike trips, chai stops.',role:'user',following:[]},
+{id:'u3',name:'Admin',email:'admin@demo.com',pw:'admin123',bio:'Platform admin',role:'admin',following:[]}];
+const B=[['Seven days in Ladakh on a Royal Enfield','u2','Ladakh','Adventure',32000,7,'bike,ladakh'],['Goa beyond the beaches','u1','Goa','Beaches',15000,4,'goa,budget'],
+['Misty mornings in Munnar','u1','Munnar','Nature',12000,3,'tea,photography'],['Jaipur in 48 hours','u2','Jaipur','Historical places',9000,2,'heritage,food']].map((b,i)=>({id:'b'+i,uid:b[1],title:b[0],body:'The road opened up slowly. We left early, stopped often and let the place set the pace. Highlights: local food, friendly strangers and plenty of unplanned detours. Pack light, carry cash for remote areas and always talk to locals.',loc:b[2],cat:b[3],budget:b[4],days:b[5],tags:b[6].split(','),img:img(b[2]+'travel'),status:'published',likes:i%2?['u2']:['u1'],bm:[],comments:[{id:'c'+i,uid:'u1',text:'Great read, adding this to my list!',reply:null}],ts:now()-i*864e5}));
+return{users:U,blogs:B,comms:COMM.map((c,i)=>({id:'c'+i,name:c[0],icon:c[1],desc:'A friendly group for '+c[0].toLowerCase()+' to swap tips and plans.',members:i<3?['u1']:['u2'],posts:[{uid:'u2',text:'Welcome to '+c[0]+'! Share your best tip.',ts:now()}]})),
+buddies:[{id:'t0',uid:'u2',dest:'Ladakh',date:'2027-06-10',budget:30000,interests:'Biking, Photography',reqs:[]}],trips:[],notifs:[],visited:{u1:[1,3]},
+contest:[{id:'p0',uid:'u2',img:img('sunrise'),votes:[]}],reports:[{id:'r0',text:'Spam comment on "Goa beyond the beaches"'}],me:null,dark:false}}
+let db=JSON.parse(localStorage.getItem(KEY)||'null')||seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Storage full – delete some images','danger')}};
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const me=()=>db.users.find(u=>u.id===db.me),user=id=>db.users.find(u=>u.id===id)||{name:'Deleted user',id};
+const av=u=>`<span class="av">${esc(user(u).name[0])}</span>`;
+function toast(t,c='success'){const e=document.createElement('div');e.className=`toast align-items-center text-bg-${c} border-0 show`;e.innerHTML=`<div class="d-flex"><div class="toast-body">${esc(t)}</div><button class="btn-close btn-close-white m-auto me-2" data-bs-dismiss="toast"></button></div>`;$('#toasts').append(e);setTimeout(()=>e.remove(),3200)}
+let MO;function modal(t,h){$('#mt').textContent=t;$('#mb').innerHTML=h;MO=MO||new bootstrap.Modal('#m');MO.show()}
+const closeM=()=>MO&&MO.hide();
+function notify(to,text){if(to&&to!==db.me){db.notifs.push({id:uid(),to,text,ts:now(),read:false})}}
+function need(){if(!db.me){toast('Please log in first','warning');go('auth');return false}return true}
+function readImg(inp,cb){const f=inp.files[0];if(!f)return;if(!f.type.startsWith('image/'))return toast('Choose an image file','danger');if(f.size>400*1024)return toast('Image must be under 400 KB','danger');const r=new FileReader();r.onload=()=>cb(r.result);r.readAsDataURL(f)}
+/* ===== ROUTER ===== */
+let page='home',map;
+const NAV=[['feed','Feed'],['explore','Explore'],['write','My Blogs'],['communities','Communities'],['buddies','Buddies'],['passport','Passport & Map'],['planner','Planner'],['contest','Contest']];
+function go(p,arg){page=p;window.arg=arg;render();scrollTo({top:0,behavior:'smooth'})}
+function render(){document.documentElement.dataset.bsTheme=db.dark?'dark':'light';
+const m=me(),unread=m?db.notifs.filter(n=>n.to===m.id&&!n.read).length:0;
+$('#links').innerHTML=NAV.map(n=>`<li class="nav-item"><a class="nav-link ${page===n[0]?'active':''}" href="#" onclick="go('${n[0]}');return false">${n[1]}</a></li>`).join('')+(m&&m.role==='admin'?`<li class="nav-item"><a class="nav-link" href="#" onclick="go('admin');return false">Admin</a></li>`:'');
+$('#navr').innerHTML=`<button class="btn btn-sm btn-outline-light" onclick="db.dark=!db.dark;save();render()"><i class="bi bi-${db.dark?'sun':'moon'}"></i></button>`+(m?`<button class="btn btn-sm btn-outline-light position-relative" onclick="go('notifs')"><i class="bi bi-bell"></i>${unread?`<span class="badge bg-danger position-absolute top-0 start-100 translate-middle">${unread}</span>`:''}</button><button class="btn btn-sm btn-sun" onclick="go('profile',db.me)">${esc(m.name.split(' ')[0])}</button><button class="btn btn-sm btn-outline-light" onclick="logout()">Logout</button>`:`<button class="btn btn-sm btn-sun" onclick="go('auth')">Login / Join</button>`);
+if(map){map.remove();map=null}
+$('#app').innerHTML=(P[page]||P.home)();if(page==='passport')initMap()}
+/* ===== AUTH ===== */
+function logout(){db.me=null;save();toast('Logged out');go('home')}
+function login(){const e=$('#le').value.trim().toLowerCase(),p=$('#lp').value,u=db.users.find(u=>u.email===e&&u.pw===p);if(!u)return $('#lerr').textContent='Wrong email or password.';db.me=u.id;save();toast('Welcome back, '+u.name);go('feed')}
+function register(){const n=$('#rn').value.trim(),e=$('#re').value.trim().toLowerCase(),p=$('#rp').value;let err='';
+if(n.length<2)err='Enter your name.';else if(!/^\S+@\S+\.\S+$/.test(e))err='Enter a valid email.';else if(p.length<6)err='Password needs 6+ characters.';else if(db.users.some(u=>u.email===e))err='Email already registered.';
+if(err)return $('#rerr').textContent=err;const u={id:uid(),name:n,email:e,pw:p,bio:'New traveller on TripSphere.',role:'user',following:[]};db.users.push(u);db.me=u.id;save();toast('Account created!');go('feed')}
+/* ===== BLOGS ===== */
+const pub=()=>db.blogs.filter(b=>b.status==='published');
+function blogCard(b){const a=user(b.uid),m=db.me;return `<div class="col-md-6 col-lg-4"><div class="cardx h-100">${b.img?`<img class="cover" src="${b.img}" alt="">`:''}<div class="p-3"><span class="chip">${esc(b.cat)}</span><span class="chip"><i class="bi bi-geo-alt"></i> ${esc(b.loc)}</span>${b.status==='draft'?'<span class="chip bg-warning text-dark">Draft</span>':''}
+<h5 class="mt-2" role="button" onclick="viewBlog('${b.id}')">${esc(b.title)}</h5><p class="small opacity-75">${esc(b.body.slice(0,90))}…</p>
+<div class="d-flex justify-content-between align-items-center small">${av(b.uid)}<span class="ms-2 me-auto" role="button" onclick="go('profile','${b.uid}')">${esc(a.name)}</span>
+<span class="like ${b.likes.includes(m)?'liked':''}" onclick="like('${b.id}')"><i class="bi bi-heart${b.likes.includes(m)?'-fill':''}"></i> ${b.likes.length}</span>
+<span class="ms-2" onclick="viewBlog('${b.id}')" role="button"><i class="bi bi-chat"></i> ${b.comments.length}</span>
+<span class="ms-2 like ${b.bm.includes(m)?'text-warning':''}" onclick="bookmark('${b.id}')"><i class="bi bi-bookmark${b.bm.includes(m)?'-fill':''}"></i></span></div></div></div></div>`}
+const grid=(l,msg='Nothing here yet.')=>l.length?`<div class="row g-4">${l.map(blogCard).join('')}</div>`:`<div class="empty"><i class="bi bi-compass fs-1"></i><p>${msg}</p></div>`;
+function like(id){if(!need())return;const b=db.blogs.find(b=>b.id===id),i=b.likes.indexOf(db.me);i<0?(b.likes.push(db.me),notify(b.uid,me().name+' liked "'+b.title+'"')):b.likes.splice(i,1);save();render();if(window.openB===id)viewBlog(id)}
+function bookmark(id){if(!need())return;const b=db.blogs.find(b=>b.id===id),i=b.bm.indexOf(db.me);i<0?b.bm.push(db.me):b.bm.splice(i,1);save();toast(i<0?'Bookmarked':'Bookmark removed');render();if(window.openB===id)viewBlog(id)}
+function share(id){const u=location.href.split('#')[0]+'#blog-'+id;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Link copied')).catch(()=>modal('Share',`<input class="form-control" value="${esc(u)}" onfocus="this.select()">`))}
+function viewBlog(id){const b=db.blogs.find(b=>b.id===id);if(!b)return;window.openB=id;const m=db.me,a=user(b.uid);
+const cm=(c)=>`<div class="${c.reply?'reply':''} my-2"><b>${esc(user(c.uid).name)}</b> <span class="small">${esc(c.text)}</span> ${c.reply?'':`<a href="#" class="small" onclick="reply('${id}','${c.id}');return false">Reply</a>`}</div>`;
+modal(b.title,`${b.img?`<img src="${b.img}" class="w-100 rounded-4 mb-3" style="max-height:320px;object-fit:cover">`:''}<span class="chip">${esc(b.cat)}</span><span class="chip">${esc(b.loc)}</span><span class="chip">₹${b.budget}</span><span class="chip">${b.days} days</span>${b.tags.map(t=>`<span class="chip">#${esc(t)}</span>`).join('')}
+<p class="mt-3">${esc(b.body).replace(/\n/g,'<br>')}</p><div class="d-flex flex-wrap gap-2 align-items-center mb-3">${av(b.uid)} <b>${esc(a.name)}</b>${b.uid!==m?`<button class="btn btn-sm btn-ocean" onclick="follow('${b.uid}')">${me()&&me().following.includes(b.uid)?'Unfollow':'Follow'}</button>`:''}
+<button class="btn btn-sm btn-outline-danger" onclick="like('${id}')">♥ ${b.likes.length}</button><button class="btn btn-sm btn-outline-secondary" onclick="bookmark('${id}')">${b.bm.includes(m)?'Saved':'Save'}</button><button class="btn btn-sm btn-outline-secondary" onclick="share('${id}')">Share</button><button class="btn btn-sm btn-outline-secondary" onclick="report('${id}')">Report</button></div>
+<h6>Comments (${b.comments.length})</h6>${b.comments.map(c=>cm(c)).join('')||'<p class="small opacity-75">No comments yet.</p>'}
+<div class="input-group mt-2"><input id="cin" class="form-control" placeholder="Add a comment"><button class="btn btn-sun" onclick="comment('${id}')">Post</button></div>`)}
+function comment(id,rep=null,txt){if(!need())return;const t=(txt??$('#cin').value).trim();if(!t)return toast('Write something first','warning');const b=db.blogs.find(b=>b.id===id);b.comments.push({id:uid(),uid:db.me,text:t,reply:rep});notify(b.uid,me().name+' commented on "'+b.title+'"');save();viewBlog(id)}
+function reply(id,cid){const t=prompt('Your reply');if(t)comment(id,cid,t)}
+function report(id){if(!need())return;db.reports.push({id:uid(),text:'Blog reported: '+db.blogs.find(b=>b.id===id).title});save();toast('Report sent to admins')}
+function follow(id){if(!need())return;const m=me(),i=m.following.indexOf(id);i<0?(m.following.push(id),notify(id,m.name+' started following you')):m.following.splice(i,1);save();toast(i<0?'Following':'Unfollowed');render();if(window.openB)viewBlog(window.openB)}
+let draftImg='';
+function editor(id){if(!need())return;const b=db.blogs.find(b=>b.id===id)||{title:'',body:'',loc:DEST[0].n,cat:CATS[0],budget:'',days:'',tags:[],img:''};draftImg=b.img;
+modal(id?'Edit blog':'New blog',`<div class="row g-2"><div class="col-12"><input id="bt" class="form-control" placeholder="Title" value="${esc(b.title)}"></div>
+<div class="col-md-6"><input id="bl" class="form-control" list="dl" placeholder="Location" value="${esc(b.loc)}"><datalist id="dl">${DEST.map(d=>`<option>${d.n}`).join('')}</datalist></div>
+<div class="col-md-6"><select id="bc" class="form-select">${CATS.map(c=>`<option ${c===b.cat?'selected':''}>${c}</option>`).join('')}</select></div>
+<div class="col-md-4"><input id="bb" type="number" min="0" class="form-control" placeholder="Budget ₹" value="${b.budget}"></div><div class="col-md-4"><input id="bd" type="number" min="1" class="form-control" placeholder="Days" value="${b.days}"></div>
+<div class="col-md-4"><input id="bh" class="form-control" placeholder="hashtags, comma separated" value="${esc(b.tags.join(','))}"></div>
+<div class="col-12"><textarea id="bx" rows="6" class="form-control" placeholder="Tell your story…">${esc(b.body)}</textarea></div>
+<div class="col-12"><input type="file" accept="image/*" class="form-control" onchange="readImg(this,d=>{draftImg=d;$('#bp').src=d;$('#bp').hidden=false})"><img id="bp" class="mt-2 rounded w-50" ${b.img?`src="${b.img}"`:'hidden'}></div>
+<div class="col-12 d-flex gap-2"><button class="btn btn-sun" onclick="saveBlog('${id||''}','published')">Publish</button><button class="btn btn-outline-secondary" onclick="saveBlog('${id||''}','draft')">Save draft</button></div></div>`)}
+function saveBlog(id,status){const t=$('#bt').value.trim(),x=$('#bx').value.trim(),l=$('#bl').value.trim();if(t.length<3||x.length<20||!l)return toast('Title, location and at least 20 characters of story are required','danger');
+const d={title:t,body:x,loc:l,cat:$('#bc').value,budget:+$('#bb').value||0,days:+$('#bd').value||1,tags:$('#bh').value.split(',').map(s=>s.trim().replace('#','')).filter(Boolean),img:draftImg||img(l),status};
+if(id)Object.assign(db.blogs.find(b=>b.id===id),d);else db.blogs.unshift({id:uid(),uid:db.me,likes:[],bm:[],comments:[],ts:now(),...d});
+save();closeM();toast(status==='draft'?'Draft saved':'Published');render()}
+function delBlog(id){if(confirm('Delete this blog?')){db.blogs=db.blogs.filter(b=>b.id!==id);save();toast('Blog deleted');render()}}
+/* ===== OTHER ACTIONS ===== */
+function joinC(id){if(!need())return;const c=db.comms.find(c=>c.id===id),i=c.members.indexOf(db.me);i<0?c.members.push(db.me):c.members.splice(i,1);save();toast(i<0?'Joined '+c.name:'Left '+c.name);render()}
+function cpost(id){const t=$('#cp'+id).value.trim();if(!t)return toast('Write a post first','warning');const c=db.comms.find(c=>c.id===id);c.posts.unshift({uid:db.me,text:t,ts:now()});c.members.filter(m=>m!==db.me).forEach(m=>notify(m,'New post in '+c.name));save();render()}
+function addBuddy(){if(!need())return;const d=$('#bud').value,dt=$('#bdt').value,b=+$('#bbu').value,i=$('#bin').value.trim();if(!d||!dt||!b||!i)return toast('Fill in all fields','danger');db.buddies.unshift({id:uid(),uid:db.me,dest:d,date:dt,budget:b,interests:i,reqs:[]});save();toast('Request posted');render()}
+function connect(id){if(!need())return;const r=db.buddies.find(b=>b.id===id);if(r.reqs.some(x=>x.uid===db.me))return toast('Already sent','warning');r.reqs.push({uid:db.me,st:'pending'});notify(r.uid,me().name+' wants to join your trip to '+r.dest);save();toast('Request sent');render()}
+function accept(id,u){const r=db.buddies.find(b=>b.id===id);r.reqs.find(x=>x.uid===u).st='accepted';notify(u,me().name+' accepted your travel request');save();toast('Accepted');render()}
+function visit(id){if(!need())return;const v=db.visited[db.me]=db.visited[db.me]||[],i=v.indexOf(id);i<0?v.push(id):v.splice(i,1);save();render()}
+function addTrip(){if(!need())return;const d=$('#td').value,s=$('#ts').value,e=$('#te').value,b=+$('#tb').value||0;if(!d||!s||!e)return toast('Destination and dates are required','danger');if(e<s)return toast('End date must be after start','danger');
+const n=Math.round((new Date(e)-new Date(s))/864e5)+1;db.trips.unshift({id:uid(),uid:db.me,dest:d,start:s,end:e,budget:b,days:Array.from({length:Math.min(n,30)},(_,i)=>({t:'Day '+(i+1),acts:[]}))});save();toast('Trip saved');render()}
+function addAct(id,i){const el=$('#a'+id+i),t=el.value.trim();if(!t)return;db.trips.find(x=>x.id===id).days[i].acts.push(t);save();render()}
+function delTrip(id){db.trips=db.trips.filter(t=>t.id!==id);save();render()}
+function submitPhoto(inp){if(!need())return;readImg(inp,d=>{db.contest.push({id:uid(),uid:db.me,img:d,votes:[]});save();toast('Photo submitted');render()})}
+function vote(id){if(!need())return;const p=db.contest.find(p=>p.id===id),i=p.votes.indexOf(db.me);i<0?(p.votes.push(db.me),notify(p.uid,me().name+' voted for your photo')):p.votes.splice(i,1);save();render()}
+function saveProfile(){const m=me();m.name=$('#pn').value.trim()||m.name;m.bio=$('#pb').value.trim();save();toast('Profile updated');render()}
+function resetDemo(){if(confirm('Reset all data to demo content?')){localStorage.removeItem(KEY);db=seed();toast('Demo data restored');go('home')}}
+function initMap(){if(!window.L)return $('#map').innerHTML='<div class="empty">Map needs an internet connection.</div>';map=L.map('map').setView([20,78],4);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+const v=db.visited[db.me]||[];DEST.forEach(d=>L.circleMarker([d.lat,d.lng],{radius:9,color:v.includes(d.id)?'#2a9d8f':'#F28C45',fillOpacity:.8}).addTo(map).bindPopup(`<b>${d.n}</b><br>${d.c}<br>${v.includes(d.id)?'Visited ✔':'Not visited'}<br>${pub().filter(b=>b.loc===d.n).length} blog(s)`))}
+/* ===== PAGES ===== */
+const wrap=h=>`<div class="container py-4">${h}</div>`,head=(t,s='')=>`<div class="d-flex justify-content-between align-items-center mb-3"><h2>${t}</h2>${s}</div>`;
+const P={
+home(){const q=window.hq||'';const top=[...pub()].sort((a,b)=>b.likes.length-a.likes.length);const bl=db.users.map(u=>({u,n:pub().filter(b=>b.uid===u.id).length})).filter(x=>x.n).sort((a,b)=>b.n-a.n);
+return `<section class="hero"><div class="container"><h1>Explore Places.<br>Share Stories.<br>Connect Travelers.</h1><p class="lead col-md-6">Write travel stories, find buddies, plan trips and fill your digital passport.</p>
+<div class="input-group input-group-lg col-md-6" style="max-width:520px"><input id="hs" class="form-control" placeholder="Search a destination…" onkeydown="if(event.key==='Enter')hsearch()"><button class="btn btn-sun" onclick="hsearch()">Search</button></div>
+<button class="btn btn-outline-light rounded-pill mt-3" onclick="go('explore')">Explore destinations</button></div></section>`+wrap(`${head('Featured destinations')}<div class="row g-3">${DEST.slice(0,4).concat(DEST.slice(6,8)).map(dc).join('')}</div>
+<div class="mt-5">${head('Trending stories')}${grid(top.slice(0,3))}</div>
+<div class="mt-5">${head('Popular communities')}<div class="row g-3">${db.comms.slice(0,4).map(c=>`<div class="col-6 col-md-3"><div class="cardx p-3 text-center" role="button" onclick="go('communities')"><i class="bi ${c.icon} fs-2 text-primary"></i><h6>${c.name}</h6><small>${c.members.length} members</small></div></div>`).join('')}</div></div>
+<div class="mt-5">${head('Top travel bloggers')}<div class="d-flex gap-3 flex-wrap">${bl.map(x=>`<div class="cardx p-3 d-flex align-items-center gap-2" role="button" onclick="go('profile','${x.u.id}')">${av(x.u.id)}<div><b>${esc(x.u.name)}</b><br><small>${x.n} stories</small></div></div>`).join('')}</div></div>
+<div class="text-center mt-5"><button class="btn btn-sm btn-outline-secondary" onclick="resetDemo()">Reset demo data</button></div>`)},
+feed(){if(!need())return P.auth();const m=me(),f=pub().filter(b=>m.following.includes(b.uid)||b.uid===m.id),rec=DEST.filter(d=>!(db.visited[m.id]||[]).includes(d.id)).slice(0,4),act=db.notifs.filter(n=>n.to===m.id).slice(-4).reverse();
+return wrap(`${head('Hi '+esc(m.name.split(' ')[0])+' 👋','<button class="btn btn-sun" onclick="editor()">+ Write a story</button>')}<h5>From people you follow</h5>${grid(f,'Follow travellers to fill your feed.')}
+<h5 class="mt-5">Trending</h5>${grid([...pub()].sort((a,b)=>b.likes.length-a.likes.length).slice(0,3))}<h5 class="mt-5">Recommended for you</h5><div class="row g-3">${rec.map(dc).join('')}</div>
+<h5 class="mt-5">Your communities</h5>${db.comms.filter(c=>c.members.includes(m.id)).map(c=>`<span class="chip">${c.name}</span>`).join('')||'<p class="opacity-75">Join one in Communities.</p>'}
+<h5 class="mt-4">Recent activity</h5>${act.map(n=>`<p class="small mb-1">• ${esc(n.text)}</p>`).join('')||'<p class="opacity-75">No activity yet.</p>'}`)},
+explore(){const q=(window.hq||'').toLowerCase(),c=window.fc||'All',l=DEST.filter(d=>(c==='All'||d.c.startsWith(c.split(' ')[0]))&&d.n.toLowerCase().includes(q));
+return wrap(`${head('Destination explorer')}<div class="d-flex flex-wrap gap-2 mb-3"><input class="form-control" style="max-width:260px" placeholder="Search…" value="${esc(window.hq||'')}" oninput="window.hq=this.value;rs(this)">${['All',...CATS].map(x=>`<button class="btn btn-sm ${x===c?'btn-sun':'btn-outline-secondary'} rounded-pill" onclick="window.fc='${x}';render()">${x}</button>`).join('')}</div>
+<div class="row g-3">${l.map(dc).join('')||'<div class="empty">No destinations match.</div>'}</div>`)},
+write(){if(!need())return P.auth();const m=me().id;return wrap(`${head('My blogs','<button class="btn btn-sun" onclick="editor()">+ New blog</button>')}${db.blogs.filter(b=>b.uid===m).map(b=>`<div class="cardx p-3 mb-2 d-flex flex-wrap align-items-center gap-2"><b class="me-auto">${esc(b.title)} ${b.status==='draft'?'<span class="chip">Draft</span>':''}</b><button class="btn btn-sm btn-outline-secondary" onclick="viewBlog('${b.id}')">View</button><button class="btn btn-sm btn-ocean" onclick="editor('${b.id}')">Edit</button><button class="btn btn-sm btn-outline-danger" onclick="delBlog('${b.id}')">Delete</button></div>`).join('')||'<div class="empty">You haven\'t written anything yet.</div>'}
+<h5 class="mt-5">Bookmarked</h5>${grid(db.blogs.filter(b=>b.bm.includes(m)),'No bookmarks yet.')}`)},
+communities(){return wrap(`${head('Travel communities')}<div class="row g-4">${db.comms.map(c=>{const j=c.members.includes(db.me);return `<div class="col-md-6"><div class="cardx p-3"><div class="d-flex align-items-center gap-3"><i class="bi ${c.icon} fs-1 text-primary"></i><div class="me-auto"><h5 class="mb-0">${c.name}</h5><small>${c.members.length} members · ${c.desc}</small></div><button class="btn btn-sm ${j?'btn-outline-danger':'btn-sun'}" onclick="joinC('${c.id}')">${j?'Leave':'Join'}</button></div>
+${j?`<div class="input-group my-3"><input id="cp${c.id}" class="form-control" placeholder="Post to this community"><button class="btn btn-ocean" onclick="cpost('${c.id}')">Post</button></div>`:'<hr>'}${c.posts.slice(0,3).map(p=>`<p class="small mb-1"><b>${esc(user(p.uid).name)}:</b> ${esc(p.text)}</p>`).join('')}</div></div>`}).join('')}</div>`)},
+buddies(){const m=db.me;return wrap(`${head('Travel buddy finder')}<div class="cardx p-3 mb-4"><h6>Looking for a travel buddy?</h6><div class="row g-2"><div class="col-md-3"><select id="bud" class="form-select">${DEST.map(d=>`<option>${d.n}`).join('')}</select></div><div class="col-md-2"><input id="bdt" type="date" class="form-control"></div><div class="col-md-2"><input id="bbu" type="number" class="form-control" placeholder="Budget ₹"></div><div class="col-md-3"><input id="bin" class="form-control" placeholder="Interests (trekking, food…)"></div><div class="col-md-2"><button class="btn btn-sun w-100" onclick="addBuddy()">Post</button></div></div></div>
+<div class="row g-3">${db.buddies.map(b=>{const mine=b.uid===m,r=b.reqs.find(x=>x.uid===m);return `<div class="col-md-6"><div class="cardx p-3"><div class="d-flex align-items-center gap-2">${av(b.uid)}<b class="me-auto">${esc(user(b.uid).name)}</b><span class="chip">${esc(b.dest)}</span></div><p class="small my-2">${esc(b.date)} · ₹${b.budget} · ${esc(b.interests)}</p>
+${mine?b.reqs.map(x=>`<div class="small d-flex align-items-center gap-2 mb-1">${esc(user(x.uid).name)} <span class="chip">${x.st}</span>${x.st==='pending'?`<button class="btn btn-sm btn-ocean" onclick="accept('${b.id}','${x.uid}')">Accept</button>`:''}</div>`).join('')||'<small class="opacity-75">No requests yet.</small>':r?`<span class="chip">${r.st}</span>`:`<button class="btn btn-sm btn-sun" onclick="connect('${b.id}')">Send request</button>`}</div></div>`}).join('')}</div>`)},
+passport(){const v=db.visited[db.me]||[],n=v.length,bd=[[1,'Explorer'],[3,'Wanderer'],[5,'Globetrotter'],[8,'Legend']].filter(b=>n>=b[0]);
+return wrap(`${head('Digital passport','<span class="chip fs-6">'+n+' / '+DEST.length+' places</span>')}<div class="mb-3">${bd.map(b=>`<span class="badge-x">🏅 ${b[1]}</span>`).join('')||'<span class="opacity-75">Mark a place visited to earn your first badge.</span>'}</div><div id="map" class="mb-4"></div>
+<div class="row g-2">${DEST.map(d=>`<div class="col-6 col-md-3"><div class="cardx p-2 d-flex justify-content-between align-items-center ${v.includes(d.id)?'border border-warning':''}"><span>${d.n}</span><button class="btn btn-sm ${v.includes(d.id)?'btn-sun':'btn-outline-secondary'}" onclick="visit(${d.id})">${v.includes(d.id)?'Visited':'Mark'}</button></div></div>`).join('')}</div>`)},
+planner(){if(!need())return P.auth();return wrap(`${head('Trip planner')}<div class="cardx p-3 mb-4"><div class="row g-2"><div class="col-md-3"><select id="td" class="form-select">${DEST.map(d=>`<option>${d.n}`).join('')}</select></div><div class="col-md-3"><input id="ts" type="date" class="form-control"></div><div class="col-md-3"><input id="te" type="date" class="form-control"></div><div class="col-md-2"><input id="tb" type="number" class="form-control" placeholder="Budget ₹"></div><div class="col-md-1"><button class="btn btn-sun w-100" onclick="addTrip()">Save</button></div></div></div>
+${db.trips.filter(t=>t.uid===db.me).map(t=>`<div class="cardx p-3 mb-3"><div class="d-flex"><h5 class="me-auto">${esc(t.dest)} <small class="opacity-75">${t.start} → ${t.end} · ₹${t.budget}</small></h5><button class="btn btn-sm btn-outline-danger" onclick="delTrip('${t.id}')">Delete</button></div>
+${t.days.map((d,i)=>`<div class="mt-2"><b>${d.t}</b> ${d.acts.map(a=>`<span class="chip">${esc(a)}</span>`).join('')}<div class="input-group input-group-sm mt-1" style="max-width:380px"><input id="a${t.id}${i}" class="form-control" placeholder="Add activity"><button class="btn btn-ocean" onclick="addAct('${t.id}',${i})">Add</button></div></div>`).join('')}</div>`).join('')||'<div class="empty">No trips yet. Plan your first one above.</div>'}`)},
+contest(){const l=[...db.contest].sort((a,b)=>b.votes.length-a.votes.length);return wrap(`${head('Weekly photo challenge','<label class="btn btn-sun mb-0">Upload photo<input type="file" accept="image/*" hidden onchange="submitPhoto(this)"></label>')}<p>This week’s theme: <b>Golden hour on the road</b></p>
+<div class="row g-3">${l.map((p,i)=>`<div class="col-md-4"><div class="cardx"><img class="cover" src="${p.img}"><div class="p-3 d-flex align-items-center">${i===0&&p.votes.length?'<span class="badge-x">🏆 Leading</span>':''}<span class="me-auto small">by ${esc(user(p.uid).name)}</span><button class="btn btn-sm ${p.votes.includes(db.me)?'btn-sun':'btn-outline-secondary'}" onclick="vote('${p.id}')">▲ ${p.votes.length}</button></div></div></div>`).join('')||'<div class="empty">No submissions yet.</div>'}</div>`)},
+notifs(){if(!need())return P.auth();const l=db.notifs.filter(n=>n.to===db.me).reverse();db.notifs.forEach(n=>{if(n.to===db.me)n.read=true});save();return wrap(`${head('Notifications')}${l.map(n=>`<div class="cardx p-3 mb-2 small">${esc(n.text)} <span class="opacity-50">· ${new Date(n.ts).toLocaleString()}</span></div>`).join('')||'<div class="empty">You\'re all caught up.</div>'}`)},
+profile(){const u=user(window.arg||db.me),m=db.me===u.id;return wrap(`<div class="cardx p-4 mb-4"><div class="d-flex align-items-center gap-3 flex-wrap">${av(u.id)}<div class="me-auto"><h3 class="mb-0">${esc(u.name)}</h3><small>${db.users.filter(x=>x.following.includes(u.id)).length} followers · ${u.following.length} following</small></div>${m?'':`<button class="btn btn-sun" onclick="follow('${u.id}')">${me()&&me().following.includes(u.id)?'Unfollow':'Follow'}</button>`}</div>
+${m?`<div class="row g-2 mt-3"><div class="col-md-4"><input id="pn" class="form-control" value="${esc(u.name)}"></div><div class="col-md-6"><input id="pb" class="form-control" value="${esc(u.bio)}"></div><div class="col-md-2"><button class="btn btn-ocean w-100" onclick="saveProfile()">Save</button></div></div>`:`<p class="mt-3 mb-0">${esc(u.bio)}</p>`}</div>${grid(pub().filter(b=>b.uid===u.id),'No stories yet.')}`)},
+auth(){return wrap(`<div class="row g-4 justify-content-center"><div class="col-md-5"><div class="cardx p-4"><h4>Log in</h4><input id="le" class="form-control mb-2" placeholder="Email"><input id="lp" type="password" class="form-control mb-2" placeholder="Password" onkeydown="if(event.key==='Enter')login()"><div id="lerr" class="text-danger small mb-2"></div><button class="btn btn-sun w-100" onclick="login()">Log in</button>
+<p class="small mt-3 mb-0 opacity-75">Demo: asha@demo.com / demo123 · admin@demo.com / admin123</p></div></div><div class="col-md-5"><div class="cardx p-4"><h4>Create account</h4><input id="rn" class="form-control mb-2" placeholder="Full name"><input id="re" class="form-control mb-2" placeholder="Email"><input id="rp" type="password" class="form-control mb-2" placeholder="Password (6+ characters)"><div id="rerr" class="text-danger small mb-2"></div><button class="btn btn-ocean w-100" onclick="register()">Join TripSphere</button></div></div></div>`)},
+admin(){const m=me();if(!m||m.role!=='admin')return wrap('<div class="empty">Admins only. Log in as admin@demo.com.</div>');
+return wrap(`${head('Admin dashboard','<button class="btn btn-outline-danger btn-sm" onclick="resetDemo()">Reset demo data</button>')}<div class="row g-3 mb-4">${[['Users',db.users.length],['Blogs',db.blogs.length],['Communities',db.comms.length],['Reports',db.reports.length]].map(s=>`<div class="col-6 col-md-3"><div class="cardx p-3 text-center"><h2>${s[1]}</h2>${s[0]}</div></div>`).join('')}</div>
+<h5>Users</h5>${db.users.map(u=>`<div class="cardx p-2 px-3 mb-1 d-flex"><span class="me-auto">${esc(u.name)} <small>${u.email} · ${u.role}</small></span>${u.role==='admin'?'':`<button class="btn btn-sm btn-outline-danger" onclick="adel('u','${u.id}')">Remove</button>`}</div>`).join('')}
+<h5 class="mt-4">Blogs</h5>${db.blogs.map(b=>`<div class="cardx p-2 px-3 mb-1 d-flex"><span class="me-auto">${esc(b.title)}</span><button class="btn btn-sm btn-outline-danger" onclick="adel('b','${b.id}')">Delete</button></div>`).join('')}
+<h5 class="mt-4">Communities</h5>${db.comms.map(c=>`<div class="cardx p-2 px-3 mb-1 d-flex"><span class="me-auto">${c.name} (${c.members.length})</span><button class="btn btn-sm btn-outline-danger" onclick="adel('c','${c.id}')">Delete</button></div>`).join('')}
+<h5 class="mt-4">Reports</h5>${db.reports.map(r=>`<div class="cardx p-2 px-3 mb-1 d-flex"><span class="me-auto">${esc(r.text)}</span><button class="btn btn-sm btn-ocean" onclick="adel('r','${r.id}')">Resolve</button></div>`).join('')||'<div class="empty">No open reports.</div>'}`)}};
+function adel(t,id){const k={u:'users',b:'blogs',c:'comms',r:'reports'}[t];db[k]=db[k].filter(x=>x.id!==id);save();toast('Done');render()}
+function dc(d){const v=(db.visited[db.me]||[]).includes(d.id);return `<div class="col-6 col-md-4 col-lg-3"><div class="cardx dest ${v?'vis':''}"><img class="cover" style="height:140px" src="${img(d.n)}" alt=""><div class="p-3"><h6 class="mb-1">${d.n}</h6><span class="chip">${d.c}</span><button class="btn btn-sm ${v?'btn-sun':'btn-outline-secondary'} d-block mt-2 w-100" onclick="visit(${d.id})">${v?'Visited ✔':'Mark visited'}</button></div></div></div>`}
+function hsearch(){window.hq=$('#hs').value;go('explore')}
+function rs(el){const p=el.selectionStart;render();const i=$('#app input');i.focus();i.setSelectionRange(p,p)}
+render();
+</script></body></html>
